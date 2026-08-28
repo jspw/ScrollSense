@@ -15,14 +15,23 @@ extern void IOHIDEventSetFloatValue(IOHIDEventRef event, uint32_t field, double 
 #define SS_IOHID_SCROLL_X (6 << 16)        // kIOHIDEventFieldScrollX
 #define SS_IOHID_SCROLL_Y ((6 << 16) + 1)  // kIOHIDEventFieldScrollY
 
-void ss_invert_iohid_scroll(CGEventRef event) {
+bool ss_copy_iohid_scroll(CGEventRef event, double *x, double *y) {
+    IOHIDEventRef hid = CGEventCopyIOHIDEvent(event);
+    if (!hid) {
+        return false;
+    }
+    *x = IOHIDEventGetFloatValue(hid, SS_IOHID_SCROLL_X);
+    *y = IOHIDEventGetFloatValue(hid, SS_IOHID_SCROLL_Y);
+    CFRelease(hid);  // CGEventCopyIOHIDEvent returns a +1 reference
+    return true;
+}
+
+void ss_set_iohid_scroll(CGEventRef event, double x, double y) {
     IOHIDEventRef hid = CGEventCopyIOHIDEvent(event);
     if (!hid) {
         return;
     }
-    double y = IOHIDEventGetFloatValue(hid, SS_IOHID_SCROLL_Y);
-    double x = IOHIDEventGetFloatValue(hid, SS_IOHID_SCROLL_X);
-    IOHIDEventSetFloatValue(hid, SS_IOHID_SCROLL_Y, -y);
-    IOHIDEventSetFloatValue(hid, SS_IOHID_SCROLL_X, -x);
-    CFRelease(hid);  // CGEventCopyIOHIDEvent returns a +1 reference
+    IOHIDEventSetFloatValue(hid, SS_IOHID_SCROLL_X, x);
+    IOHIDEventSetFloatValue(hid, SS_IOHID_SCROLL_Y, y);
+    CFRelease(hid);
 }
