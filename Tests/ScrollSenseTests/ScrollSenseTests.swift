@@ -1,7 +1,86 @@
+import CoreGraphics
 import Foundation
 import Testing
 
 @testable import ScrollSenseCore
+
+// MARK: - ScrollInverter Tests
+
+@Suite("ScrollInverter")
+struct ScrollInverterTests {
+
+    /// Continuous (trackpad-style) event: every delta representation must come
+    /// out negated. On macOS 26 the CGEvent scroll fields are write-through
+    /// coupled — setting the line delta rewrites the point/fixed deltas — so a
+    /// read-then-set interleave un-inverts fields that were already flipped.
+    /// These assertions pin the snapshot-first behaviour.
+    @Test("Continuous event: line, point, and fixed deltas are all negated")
+    func invertContinuousEvent() throws {
+        let event = try #require(
+            CGEvent(
+                scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 1,
+                wheel1: 42, wheel2: 0, wheel3: 0))
+        #expect(event.getIntegerValueField(.scrollWheelEventIsContinuous) == 1)
+
+        let line = event.getIntegerValueField(.scrollWheelEventDeltaAxis1)
+        let point = event.getIntegerValueField(.scrollWheelEventPointDeltaAxis1)
+        let fixed = event.getDoubleValueField(.scrollWheelEventFixedPtDeltaAxis1)
+        #expect(point == 42)
+
+        ScrollInverter.invert(event)
+
+        #expect(event.getIntegerValueField(.scrollWheelEventDeltaAxis1) == -line)
+        #expect(event.getIntegerValueField(.scrollWheelEventPointDeltaAxis1) == -point)
+        #expect(event.getDoubleValueField(.scrollWheelEventFixedPtDeltaAxis1) == -fixed)
+    }
+
+    @Test("Continuous event: horizontal axis is negated too")
+    func invertContinuousHorizontal() throws {
+        let event = try #require(
+            CGEvent(
+                scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 2,
+                wheel1: 0, wheel2: 17, wheel3: 0))
+
+        let point2 = event.getIntegerValueField(.scrollWheelEventPointDeltaAxis2)
+        #expect(point2 == 17)
+
+        ScrollInverter.invert(event)
+
+        #expect(event.getIntegerValueField(.scrollWheelEventPointDeltaAxis2) == -point2)
+    }
+
+    @Test("Discrete (mouse) event: line delta is negated")
+    func invertDiscreteEvent() throws {
+        let event = try #require(
+            CGEvent(
+                scrollWheelEvent2Source: nil, units: .line, wheelCount: 1,
+                wheel1: 3, wheel2: 0, wheel3: 0))
+        #expect(event.getIntegerValueField(.scrollWheelEventIsContinuous) == 0)
+
+        ScrollInverter.invert(event)
+
+        #expect(event.getIntegerValueField(.scrollWheelEventDeltaAxis1) == -3)
+    }
+
+    @Test("Inverting twice restores the original deltas")
+    func doubleInvertRoundTrips() throws {
+        let event = try #require(
+            CGEvent(
+                scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 1,
+                wheel1: 42, wheel2: 0, wheel3: 0))
+
+        let line = event.getIntegerValueField(.scrollWheelEventDeltaAxis1)
+        let point = event.getIntegerValueField(.scrollWheelEventPointDeltaAxis1)
+        let fixed = event.getDoubleValueField(.scrollWheelEventFixedPtDeltaAxis1)
+
+        ScrollInverter.invert(event)
+        ScrollInverter.invert(event)
+
+        #expect(event.getIntegerValueField(.scrollWheelEventDeltaAxis1) == line)
+        #expect(event.getIntegerValueField(.scrollWheelEventPointDeltaAxis1) == point)
+        #expect(event.getDoubleValueField(.scrollWheelEventFixedPtDeltaAxis1) == fixed)
+    }
+}
 
 // MARK: - ScrollPreferences Tests
 
